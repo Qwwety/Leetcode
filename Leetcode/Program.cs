@@ -2,8 +2,12 @@
 
 
 using System;
+using System.Collections.Generic;
 using System.Data;
+using System.Diagnostics;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
 
@@ -32,7 +36,7 @@ internal class Program
         }
         #endregion
 
-        #region Merge
+        #region Merge Intervalas
         var intervals = new int[][] { [1, 3], [2, 6], [8, 10], [15, 18] }; //[[1,6],[8,10],[15,18]]
         var intervals2 = new int[][] { [1, 4], [4, 5] }; //[[1,5]]
         var intervals3 = new int[][] { [1, 4], [2, 3] }; //[[1,4]]
@@ -69,7 +73,7 @@ internal class Program
         #endregion
 
         #region AddTwoNumbers
-        var l1 = new ListNode(9, new ListNode(9, new ListNode(9,new ListNode(9,new ListNode(9, new ListNode(9, new ListNode(9)))))));
+        var l1 = new ListNode(9, new ListNode(9, new ListNode(9, new ListNode(9, new ListNode(9, new ListNode(9, new ListNode(9)))))));
         var l2 = new ListNode(9, new ListNode(9, new ListNode(9, new ListNode(9)))); //[8,9,9,9,0,0,0,1]
 
         var l1_2 = new ListNode(2, new ListNode(4, new ListNode(3)));
@@ -96,10 +100,10 @@ internal class Program
                 current.next = new ListNode(sum % 10);
                 current = current.next;
 
-                if (l1 != null) 
+                if (l1 != null)
                     l1 = l1.next;
 
-                if (l2 != null) 
+                if (l2 != null)
                     l2 = l2.next;
             }
 
@@ -139,7 +143,7 @@ internal class Program
             if (l1?.next != null || l2?.next != null)
             {
                 tree.next = new ListNode();
-                AddTowNumbersMainFuncRecursion(
+                AddTowNumbersMainFuncRecursionV1(
                         l1.next == null ? new ListNode() : l1.next,
                         l2.next == null ? new ListNode() : l2.next,
                         toAdd, tree.next);
@@ -161,7 +165,7 @@ internal class Program
         }
         #endregion
 
-        #region Считаем_Стринги
+        #region СчитаемСтринги/DummyCalculator
         //Считаем Стринги
         //Console.WriteLine(DummyCalculator("1*4*3+1+9+2*2*5"));
         int DummyCalculator(string input)
@@ -215,15 +219,15 @@ internal class Program
         var arr3 = new int[] { 3, 3 };
         var target3 = 6; //[0,1]
 
-        var arr4 = new int[] { 3,2,3 };
+        var arr4 = new int[] { 3, 2, 3 };
         var target4 = 6; //[0,1]
 
-       // Console.WriteLine(TwoSum(arr4,target4));
+        // Console.WriteLine(TwoSum(arr4,target4));
         int[] TwoSum(int[] nums, int target)
         {
-            Dictionary<int,int> hasMap= new Dictionary<int,int>();
+            Dictionary<int, int> hasMap = new Dictionary<int, int>();
 
-            for (int i=0;i<nums.Length;i++)
+            for (int i = 0; i < nums.Length; i++)
             {
                 int tmp = nums[i];
 
@@ -232,14 +236,371 @@ internal class Program
                     return new int[] { i, hasMap[target - nums[i]] };
                 }
 
-                hasMap[nums[i]]=i;
+                hasMap[nums[i]] = i;
             }
             return new int[0];
         }
         #endregion
 
+        #region 3Longest Substring Without Repeating Characters
+        //https://leetcode.com/problems/longest-substring-without-repeating-characters/description/
+        var s1 = "abcabcbb";//3
+        var s2 = "bbbbb";//1
+        var s3 = "pwwkew";//3
+
+        var s4 = " ";//1
+        var s5 = "";//0
+        var s6 = "au";//2
+        var s7 = "aab";//2
+        var s8 = "ohomm"; //3
+        var s9 = "ckilbkd"; //5
+        var s10 = "abcazcbb"; //4
+        var s11 = "abababba";
+
+        //Console.WriteLine(LengthOfLongestSubstring(s5));
+
+        int LengthOfLongestSubstring(string s)
+        {
+            var charArr = s.ToCharArray();
+
+            Dictionary<char, int> seen = new Dictionary<char, int>();
+
+            var FirstPointer = 0;
+
+            var MaxLength = 0;
+
+            for (int o = 0; o < charArr.Length; o++)
+            {
+                var val = charArr[o];
+                var num = o;
+
+                if (!seen.TryAdd(charArr[o], o))
+                {
+                    if ((o - FirstPointer) > MaxLength)
+                        MaxLength = (o - FirstPointer);
+
+                    var curPosValue = seen.GetValueOrDefault(charArr[o]);
+
+                    if (curPosValue >= FirstPointer)
+                        FirstPointer = curPosValue + 1;
+
+                    seen[charArr[o]] = o;
+                }
+
+                //LastPointer++;
+            }
+
+
+            if (charArr.Length - FirstPointer > MaxLength)
+                MaxLength = (charArr.Length - FirstPointer);
+
+            return MaxLength;
+        }
+
+        #endregion
+
+        #region 5. Longest Palindromic Substring
+        //https://leetcode.com/problems/longest-palindromic-substring/
+
+        s1 = "babad";
+        s2 = "cbbd";
+        s3 = "tenet";
+        s4 = "довод";
+        s5 = "ac";
+        s6 = "abb";
+        s7 = "abbbabbbba";
+
+        // Console.WriteLine(LongestPalindrome(s2));
+
+        string LongestPalindrome(string s)
+        {
+            // Step 1: Preprocess the input string
+            StringBuilder processedStr = new StringBuilder("^#");
+            foreach (char c in s)
+            {
+                processedStr.Append(c).Append("#");
+            }
+            processedStr.Append("$");
+            string modifiedString = processedStr.ToString();
+
+            // Step 2: Initialize variables for the algorithm
+            int strLength = modifiedString.Length;
+            int[] palindromeLengths = new int[strLength];
+            int center = 0;  // Current center of the palindrome
+            int rightEdge = 0;  // Rightmost edge of the palindrome
+
+            // Step 3: Loop through the modified string to find palindromes
+            for (int i = 1; i < strLength - 1; i++)
+            {
+                palindromeLengths[i] = (rightEdge > i) ?
+                    Math.Min(rightEdge - i, palindromeLengths[2 * center - i]) :
+                    0;
+
+                // Expand the palindrome around the current character
+                var aval = i + 1 + palindromeLengths[i];
+                var a = modifiedString[i + 1 + palindromeLengths[i]];
+
+
+                var bval = i - 1 - palindromeLengths[i];
+                var b = modifiedString[i - 1 - palindromeLengths[i]];
+
+
+                while (modifiedString[i + 1 + palindromeLengths[i]] == modifiedString[i - 1 - palindromeLengths[i]])
+                {
+                    palindromeLengths[i]++;
+                }
+
+                var aa = i + palindromeLengths[i];
+
+                // Update the rightmost edge and center if necessary
+                if (i + palindromeLengths[i] > rightEdge)
+                {
+                    center = i;
+                    rightEdge = i + palindromeLengths[i];
+                }
+            }
+
+            // Step 4: Find the longest palindrome and its center
+            int maxLength = 0;
+            int maxCenter = 0;
+            for (int i = 0; i < strLength; i++)
+            {
+                if (palindromeLengths[i] > maxLength)
+                {
+                    maxLength = palindromeLengths[i];
+                    maxCenter = i;
+                }
+            }
+
+            // Step 5: Extract the longest palindrome from the modified string
+            int start = (maxCenter - maxLength) / 2;
+            int end = start + maxLength;
+
+            // Return the longest palindrome in the original string
+            return s.Substring(start, end - start);
+        }
+
+        #endregion
+
+        #region Задача с ревю от сбера
+        /*using System;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+
+public class UserService
+{
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<UserService> _logger;
+    
+    private readonly SqlUserRepository _userRepository;
+
+    public UserService(HttpClient httpClient, ILogger<UserService> logger, SqlUserRepository userRepository)
+    {
+        _httpClient = httpClient;
+        _logger = logger;
+        _userRepository = userRepository;
+    }
+
+
+    public userDTO TTTT
+    {
+        User res= GetUserById(12);
+    
+        var result= new UserDTO(User);   
+    }
+
+    public User GetUserById(int userId)
+    {
+        
+        try
+        {
+            var user = _userRepository.GetUserById(userId);
+            
+            if (user == null)
+                throw new HttpRequestException("Error", null, statusCode:);
+
+            return user;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting user by id");
+            throw;
+        }
+    }
+
+    public HttpResponseMessage UpdateUser(User user)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(user));
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        return _httpClient.PutAsync($"api/users/{user.Id}", content).Result;
+    }
+}
+
+public class SqlUserRepository 
+{
+    private readonly DbConnection _database;
+
+    public SqlUserRepository(DbConnection database)
+    {
+        _database = database;
+    }
+
+    public async TAsk<User> GetUserById(int userId)
+    {
+        const string query = @"
+            select 
+                *
+            from Users
+            where Id = @userId
+        ";
+        // Вернет User
+        return await _database.GetSingle<User?, int>(query, userId); 
+    }
+}
+
+
+public class User
+{
+    public int Id { get; set; }
+    public string Name { get; set; }
+}*/
+
+        char? FindFirstUniqueChar(string input)
+        {
+            //var result = 'f';
+
+            char[] values = input.ToCharArray();
+            Dictionary<char, int> keyValuePairs = new Dictionary<char, int>();
+
+            if (values.Length == 0)
+                return null;
+
+            int curpos = 0;
+            //int maxpos = 1;
+
+            for (int i = 0; i <= values.Length - 1; i++)
+            {
+                if (keyValuePairs.ContainsKey(values[i]))
+                {
+                    keyValuePairs[values[i]]++;
+                    continue;
+                }
+
+                keyValuePairs.Add(values[i], 1);
+
+            }
+
+            var result = keyValuePairs.Where(x => x.Value == 1).FirstOrDefault();
+
+
+            //var arr= values.GroupBy(x=>x)
+            //    .Select(y=>new {Key=y, Count=y.Count()})
+            //    .Where(x=>x.Count==1)
+            //    .SelectMany(x=>x.Key)
+            //    .FirstOrDefault();
+
+            //char? result= arr.Where(x=>x.Count==1).SelectMany(x=>x.Key).FirstOrDefault();
+
+            //if(arr == '\0')
+            //    return null;
+
+
+            return '1';
+
+        }
+        #endregion
+
+        #region Подготовка К OZON
+
+        #region Задача 1
+        /*Реализуй метод IsLoginAvailable(string login, IEnumerable<string> existingLogins), 
+         * который проверяет, свободен ли логин. Логин считается занятым,
+         * если он уже есть в списке без учёта регистра (case-insensitive).
+
+       Требования:
+       Если login пустой или null — вернуть false (невалидный).
+       Если existingLogins пустой — вернуть true.
+       Сравнение — без учёта регистра (например, "Alice" и "alice" — один логин).
+       Оцени сложность по времени и памяти.
+       Дополнительно (если останется время): как изменится решение, если метод вызывается очень часто (тысячи раз в секунду), а список логинов большой (миллионы)?
+       */
+        bool IsLoginAvailable(string login, IEnumerable<string> existingLogins)
+        {
+            if (string.IsNullOrEmpty(login))
+                return false;
+
+            if (existingLogins == null)
+                return true;
+
+            return !existingLogins.Any(x =>
+            string.Equals(x, login, StringComparison.OrdinalIgnoreCase));
+        }
+        #endregion
+
+        #region Задача 2
+        /*В магазине действует акция: при покупке трёх одинаковых товаров один из них(самый дешёвый) достаётся бесплатно. 
+         * Напиши метод, который считает итоговую стоимость корзины с учётом акции.
+        csharp decimal CalculateTotal(IEnumerable<decimal> prices)
+        
+        Пример:
+        [100, 50, 200] → 350(скидки нет, разных товаров не хватает для акции)
+        [100, 100, 100] → 200(три по 100, один бесплатно)
+        [100, 50, 100, 100, 100] → 350(четыре по 100: платим за 3 = 300, плюс 50 = 350)
+        [10, 20, 30, 40, 50, 60] → 180 ? Нет — подумай, что значит «одинаковые товары». В этой задаче считаем, что «одинаковые» = одинаковая цена.
+        Тогда: три самых дешёвых(10, 20, 30) — среди них нет трёх одинаковых.
+
+        Акция применяется к группам одинаковых цен. Для[10, 20, 30, 40, 50, 60] — акция не применяется вообще → сумма 210.
+
+        Уточни у интервьюера, как трактовать «одинаковые», если неясно — это часть задачи.
+        Что проверяют: работа с Dictionary / GroupBy, жадный подход, аккуратность с граничными случаями.*/
+
+        decimal CalculateTotal(IEnumerable<decimal> prices)
+        {
+            if (prices is null)
+                return 0m;
+
+            decimal result = 0m;
+
+            var groups = prices.GroupBy(p => p);
+
+            foreach (var group in groups)
+            {
+                var count = group.Count();
+                var paidCount = count - count / 3;   // ceil(2/3 * count)
+                result += group.Key * paidCount;
+            }
+
+            return result;
+        }
+
+
+        var a = new List<decimal> { 100, 50, 200 };
+        var b = new List<decimal> { 100, 100, 100 };
+        var c = new List<decimal> { 100, 50, 100, 100, 100 };
+        var d = new List<decimal> { 10, 20, 30, 40, 50, 60 };
+
+        Console.WriteLine(CalculateTotal(a));
+        Console.WriteLine(CalculateTotal(b));
+        Console.WriteLine(CalculateTotal(c));
+        Console.WriteLine(CalculateTotal(d));
+
+        #endregion
+
+        #endregion
+
+
+
         Console.ReadKey();
     }
+}
+
+
+public class Person
+{
+    public string Name { get; set; }
+    public int Age { get; set; }
 }
 
 
@@ -253,10 +614,4 @@ public class ListNode
         this.val = val;
         this.next = next;
     }
-}
-
-public class Test
-{
-    public int val;
-
 }
