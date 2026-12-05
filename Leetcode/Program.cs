@@ -13,7 +13,7 @@ using static System.Runtime.InteropServices.JavaScript.JSType;
 
 internal class Program
 {
-    private static void Main(string[] args)
+    private static async Task Main(string[] args)
     {
         #region LargestNumber
         var nums = new int[] { 10, 2 }; //210
@@ -581,13 +581,161 @@ public class User
         var c = new List<decimal> { 100, 50, 100, 100, 100 };
         var d = new List<decimal> { 10, 20, 30, 40, 50, 60 };
 
-        Console.WriteLine(CalculateTotal(a));
-        Console.WriteLine(CalculateTotal(b));
-        Console.WriteLine(CalculateTotal(c));
-        Console.WriteLine(CalculateTotal(d));
+        //Console.WriteLine(CalculateTotal(a));
+        //Console.WriteLine(CalculateTotal(b));
+        //Console.WriteLine(CalculateTotal(c));
+        //Console.WriteLine(CalculateTotal(d));
 
         #endregion
 
+        #region Задача 3
+        /*Задача 2 (Medium, ~20 минут): «Валидация скобочной последовательности с несколькими типами»
+Напиши метод, который проверяет, является ли строка корректной скобочной последовательностью для трёх типов скобок: (), [], {}.
+
+csharp
+bool IsValidBrackets(string s)
+Примеры:
+
+"()" → true
+"()[]{}" → true
+"(]" → false
+"([{}])" → true
+"([)]" → false
+"" → true
+"(" → false
+null → false
+
+Дополнительно: оцени сложность, проговори, как обрабатываешь null и пустую строку.
+Что проверяют: Stack<T>, аккуратность с граничными случаями, умение объяснить алгоритм.
+         */
+
+        bool IsValidBrackets(string s)
+        {
+
+
+            var stack = new Stack<char>();
+
+            var result = stack.Count == 0;
+
+            if (s == null)
+                return false;
+
+
+            foreach (char ch in s)
+            {
+                if (ch is '(' or '{' or '[')
+                {
+                    stack.Push(ch);
+                }
+                else if (ch is ')' or '}' or ']')
+                {
+                    if (!stack.TryPop(out var topitem))
+                        return false;
+
+                    var IsMatch = (
+                        ch == ')' && topitem == '(' ||
+                        ch == '}' && topitem == '{' ||
+                        ch == ']' && topitem == '[' 
+                        );
+
+                    return IsMatch;
+                }
+                
+            }
+
+            return stack.Count == 0;
+        }
+
+        var a1 = "()";
+        var b2 = "()[]{}";
+        var c3 = "(]";
+        var d4 = "([{}])";
+        var e = "([)]";
+        var f = "";
+        var g = "(";
+
+        //Console.WriteLine(IsValidBrackets(a1));
+        //Console.WriteLine(IsValidBrackets(b2));
+        //Console.WriteLine(IsValidBrackets(c3));
+        //Console.WriteLine(IsValidBrackets(d4));
+        //Console.WriteLine(IsValidBrackets(e));
+        //Console.WriteLine(IsValidBrackets(f));
+        //Console.WriteLine(IsValidBrackets(g));
+        //Console.WriteLine(IsValidBrackets(null));
+
+        #endregion
+
+        #region Задача 4
+        /*Задача 3 (Medium-Hard, ~25 минут): «Throttling HTTP-запросов»
+Напиши метод, который асинхронно выполняет список HTTP-запросов, но не более N одновременно (например, N = 3). 
+        Метод должен вернуть результаты в том же порядке, что и входные запросы.
+
+csharp
+Task<string[]> ExecuteWithLimitAsync(
+    IEnumerable<string> urls, 
+    int maxConcurrency, 
+    CancellationToken ct)
+
+Требования:
+Не более maxConcurrency запросов одновременно.
+Результаты — в порядке urls.
+Если один запрос упал — метод не падает, а возвращает для него, например, null или сообщение об ошибке (реши сам, как обрабатывать).
+Поддержка CancellationToken.
+Что проверяют: SemaphoreSlim, async/await, обработка ошибок, сохранение порядка, работа с CancellationToken.
+Подсказка (не обязательна): подумай про SemaphoreSlim + Task.WhenAll + индексы.
+
+*/
+        async Task<string?[]> ExecuteWithLimitAsync(
+            IEnumerable<string> urls,
+            int maxConcurrency,
+            CancellationToken ct)
+        {
+            if (urls is null)
+                return Array.Empty<string?>();
+
+            if (maxConcurrency <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxConcurrency));
+
+            var urlList = urls.ToList();                    // один проход
+            using var semaphore = new SemaphoreSlim(maxConcurrency, maxConcurrency);
+
+            var tasks = urlList.Select(url => ProcessUrlAsync(semaphore, ct, url)).ToArray();
+
+            return await Task.WhenAll(tasks);
+        }
+
+        async Task<string?> ProcessUrlAsync(
+            SemaphoreSlim semaphore,
+            CancellationToken ct,
+            string url)
+        {
+            await semaphore.WaitAsync(ct);   // токен в WaitAsync!
+            try
+            {
+                // имитация HTTP-запроса
+                await Task.Delay(Random.Shared.Next(100, 500), ct);
+                return url.ToUpperInvariant();   // результат используется
+            }
+            catch (OperationCanceledException)
+            {
+                throw;   // отмену пробрасываем
+            }
+            catch (Exception)
+            {
+                return null;   // ошибка запроса — null, метод не падает
+            }
+            finally
+            {
+                semaphore.Release();
+            }
+        }
+
+        var ExecuteWithLimitAsync1 =new string[] {"1","2","3","4","5"};
+
+
+        await ExecuteWithLimitAsync(ExecuteWithLimitAsync1,3, new CancellationToken());
+
+        #endregion
         #endregion
 
 
