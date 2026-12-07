@@ -753,55 +753,113 @@ Task<string[]> ExecuteWithLimitAsync(
          */
 
 
-    //    async Task TransferAsync(
-    //long fromId, long toId, decimal amount, CancellationToken ct)
-    //{
-    //    if (fromId == toId) throw new ArgumentException(...);
-    //    if (amount <= 0) throw new ArgumentOutOfRangeException(...);
+        /*
+         * protected override void OnModelCreating(ModelBuilder modelBuilder) - обязательно указать
+        {
+        modelBuilder.Entity<User>()
+        .Property(u => u.Version)
+        .IsRowVersion(); // В Npgsql это автоматически связывает свойство с колонкой xmin [4]
+        }
+         */
 
-    //    const int maxRetries = 3;
+        //    async Task TransferAsync(
+        //long fromId, long toId, decimal amount, CancellationToken ct)
+        //{
+        //    if (fromId == toId) throw new ArgumentException(...);
+        //    if (amount <= 0) throw new ArgumentOutOfRangeException(...);
 
-    //    for (int attempt = 0; attempt < maxRetries; attempt++)
-    //    {
-    //        await using var tx = await context.Database.BeginTransactionAsync(ct);
-    //        try
-    //        {
-    //            var from = await context.Wallets.FirstAsync(w => w.Id == fromId, ct);
-    //            var to = await context.Wallets.FirstAsync(w => w.Id == toId, ct);
+        //    const int maxRetries = 3;
 
-    //            if (from.Balance < amount)
-    //                throw new InsufficientFundsException();
+        //    for (int attempt = 0; attempt < maxRetries; attempt++)
+        //    {
+        //        await using var tx = await context.Database.BeginTransactionAsync(ct);
+        //        try
+        //        {
+        //            var from = await context.Wallets.FirstAsync(w => w.Id == fromId, ct);
+        //            var to = await context.Wallets.FirstAsync(w => w.Id == toId, ct);
 
-    //            from.Balance -= amount;
-    //            to.Balance += amount;
+        //            if (from.Balance < amount)
+        //                throw new InsufficientFundsException();
 
-    //            // EF Core сам добавит WHERE version = @old, если Version — concurrency token
-    //            await context.SaveChangesAsync(ct);
-    //            await tx.CommitAsync(ct);
-    //            return;   // успех
-    //        }
-    //        catch (DbUpdateConcurrencyException) when (attempt < maxRetries - 1)
-    //        {
-    //            await tx.RollbackAsync(CancellationToken.None);
-    //            // перечитываем и пробуем снова
-    //        }
-    //        catch
-    //        {
-    //            await tx.RollbackAsync(CancellationToken.None);
-    //            throw;
-    //        }
-    //    }
+        //            from.Balance -= amount;
+        //            to.Balance += amount;
 
-    //    throw new DbUpdateConcurrencyException("Transfer failed after retries");
-    //}
+        //            // EF Core сам добавит WHERE version = @old, если Version — concurrency token
+        //            await context.SaveChangesAsync(ct);
+        //            await tx.CommitAsync(ct);
+        //            return;   // успех
+        //        }
+        //        catch (DbUpdateConcurrencyException) when (attempt < maxRetries - 1)
+        //        {
+        //            await tx.RollbackAsync(CancellationToken.None);
+        //            // перечитываем и пробуем снова
+        //        }
+        //        catch
+        //        {
+        //            await tx.RollbackAsync(CancellationToken.None);
+        //            throw;
+        //        }
+        //    }
+
+        //    throw new DbUpdateConcurrencyException("Transfer failed after retries");
+        //}
+
+        /*альт вариант 
+         * public async Task TransferAsync(
+    long fromId, long toId, decimal amount, CancellationToken ct)
+{
+    // 1. Валидация ДО транзакции
+    if (fromId == toId)
+        throw new ArgumentException("Cannot transfer to the same account", nameof(toId));
+    if (amount <= 0)
+        throw new ArgumentOutOfRangeException(nameof(amount));
+
+    // 2. Сортировка ID — единый порядок захвата блокировок
+    var firstId  = Math.Min(fromId, toId);
+    var secondId = Math.Max(fromId, toId);
+
+    await using var tx = await context.Database.BeginTransactionAsync(ct);
+    try
+    {
+        // 3. FOR UPDATE — пессимистичная блокировка В ПОРЯДКЕ ID
+        var first = await context.Wallets
+            .FromSqlRaw("SELECT * FROM accounts WHERE id = {0} FOR UPDATE", firstId)
+            .FirstAsync(ct);
+
+        var second = await context.Wallets
+            .FromSqlRaw("SELECT * FROM accounts WHERE id = {0} FOR UPDATE", secondId)
+            .FirstAsync(ct);
+
+        // 4. Определяем источник/получателя
+        var source = first.Id == fromId ? first : second;
+        var target = first.Id == fromId ? second : first;
+
+        if (source.Balance < amount)
+            throw new InsufficientFundsException();
+
+        // 5. Двигаем деньги
+        source.Balance -= amount;
+        target.Balance += amount;
+
+        // 6. Один SaveChanges — одна транзакция
+        await context.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+    catch
+    {
+        await tx.RollbackAsync(CancellationToken.None);
+        throw;
+    }
+}
+         */
 
 
 
-    #endregion
-    #endregion
+        #endregion
+        #endregion
 
 
-    Console.ReadKey();
+        Console.ReadKey();
     }
 }
 
