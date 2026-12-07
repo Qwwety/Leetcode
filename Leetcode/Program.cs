@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -242,7 +243,7 @@ internal class Program
         }
         #endregion
 
-        #region 3Longest Substring Without Repeating Characters
+        #region 3 Longest Substring Without Repeating Characters
         //https://leetcode.com/problems/longest-substring-without-repeating-characters/description/
         var s1 = "abcabcbb";//3
         var s2 = "bbbbb";//1
@@ -635,12 +636,12 @@ null → false
                     var IsMatch = (
                         ch == ')' && topitem == '(' ||
                         ch == '}' && topitem == '{' ||
-                        ch == ']' && topitem == '[' 
+                        ch == ']' && topitem == '['
                         );
 
                     return IsMatch;
                 }
-                
+
             }
 
             return stack.Count == 0;
@@ -654,14 +655,14 @@ null → false
         var f = "";
         var g = "(";
 
-        //Console.WriteLine(IsValidBrackets(a1));
-        //Console.WriteLine(IsValidBrackets(b2));
-        //Console.WriteLine(IsValidBrackets(c3));
-        //Console.WriteLine(IsValidBrackets(d4));
-        //Console.WriteLine(IsValidBrackets(e));
-        //Console.WriteLine(IsValidBrackets(f));
-        //Console.WriteLine(IsValidBrackets(g));
-        //Console.WriteLine(IsValidBrackets(null));
+        IsValidBrackets(a1);
+        IsValidBrackets(b2);
+        IsValidBrackets(c3);
+        IsValidBrackets(d4);
+        IsValidBrackets(e);
+        IsValidBrackets(f);
+        IsValidBrackets(g);
+        IsValidBrackets(null);
 
         #endregion
 
@@ -730,17 +731,77 @@ Task<string[]> ExecuteWithLimitAsync(
             }
         }
 
-        var ExecuteWithLimitAsync1 =new string[] {"1","2","3","4","5"};
+        var ExecuteWithLimitAsync1 = new string[] { "1", "2", "3", "4", "5" };
 
 
-        await ExecuteWithLimitAsync(ExecuteWithLimitAsync1,3, new CancellationToken());
+        await ExecuteWithLimitAsync(ExecuteWithLimitAsync1, 3, new CancellationToken());
 
         #endregion
-        #endregion
+
+        #region Задача 5 - тестовый варинт протсо запомнить как пишеться
+        /*🟢 Уровень 1: Базовый перевод (разминка, 5 минут)
+        Задача: реализуй метод TransferAsync(long fromId, long toId, decimal amount, CancellationToken ct).
+
+        Требования:
+        Снять amount со счёта fromId, зачислить на toId — атомарно.
+        Если на fromId недостаточно денег — откатить и бросить исключение.
+        Если amount <= 0 — бросить ArgumentException.
+
+        Что проверяют: базовый BeginTransactionAsync, Commit/Rollback, проверка баланса.
+
+        Level 3: оптимистичная блокировка (без FOR UPDATE)
+         */
+
+
+    //    async Task TransferAsync(
+    //long fromId, long toId, decimal amount, CancellationToken ct)
+    //{
+    //    if (fromId == toId) throw new ArgumentException(...);
+    //    if (amount <= 0) throw new ArgumentOutOfRangeException(...);
+
+    //    const int maxRetries = 3;
+
+    //    for (int attempt = 0; attempt < maxRetries; attempt++)
+    //    {
+    //        await using var tx = await context.Database.BeginTransactionAsync(ct);
+    //        try
+    //        {
+    //            var from = await context.Wallets.FirstAsync(w => w.Id == fromId, ct);
+    //            var to = await context.Wallets.FirstAsync(w => w.Id == toId, ct);
+
+    //            if (from.Balance < amount)
+    //                throw new InsufficientFundsException();
+
+    //            from.Balance -= amount;
+    //            to.Balance += amount;
+
+    //            // EF Core сам добавит WHERE version = @old, если Version — concurrency token
+    //            await context.SaveChangesAsync(ct);
+    //            await tx.CommitAsync(ct);
+    //            return;   // успех
+    //        }
+    //        catch (DbUpdateConcurrencyException) when (attempt < maxRetries - 1)
+    //        {
+    //            await tx.RollbackAsync(CancellationToken.None);
+    //            // перечитываем и пробуем снова
+    //        }
+    //        catch
+    //        {
+    //            await tx.RollbackAsync(CancellationToken.None);
+    //            throw;
+    //        }
+    //    }
+
+    //    throw new DbUpdateConcurrencyException("Transfer failed after retries");
+    //}
 
 
 
-        Console.ReadKey();
+    #endregion
+    #endregion
+
+
+    Console.ReadKey();
     }
 }
 
