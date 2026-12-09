@@ -2,13 +2,18 @@
 
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
+using System.Drawing;
 using System.Linq;
+using System.Reflection.Metadata;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Channels;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
 
@@ -856,13 +861,186 @@ Task<string[]> ExecuteWithLimitAsync(
 
 
         #endregion
+
+        #region Задача 6
+        /*Контекст: есть сервис, который получает список ID документов и должен для 
+         * каждого асинхронно запросить внешний API (например, GET /documents/{id}). 
+         * Внешний API нестабилен: может отвечать медленно или падать. 
+         * Нужно обработать список с ограничением конкурентности и таймаутом на каждый запрос.
+         * 
+         * Требования:
+            Не более maxConcurrency запросов одновременно.
+            На каждый запрос — таймаут perRequestTimeout. Если не успел — результат для этого ID = DocumentResult.Timeout(id).
+            Если запрос упал с исключением — результат = DocumentResult.Error(id, message). Метод не падает целиком.
+            Если ct отменён — метод бросает OperationCanceledException (отмена — это не ошибка).
+            Результаты — в том же порядке, что и documentIds.
+            Edge cases: documentIds == null → пустой список; maxConcurrency <= 0 → ArgumentOutOfRangeException; пустой список → пустой результат.
+         */
+
+        async Task<IReadOnlyList<DocumentResult>> FetchDocumentsAsync(
+     IEnumerable<long> documentIds,
+     int maxConcurrency,
+     TimeSpan perRequestTimeout,
+     CancellationToken ct)
+        {
+            if (documentIds is null)
+                return Array.Empty<DocumentResult>();
+
+            if (maxConcurrency <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxConcurrency));
+
+            var ids = documentIds.ToList();
+            if (ids.Count == 0)
+                return Array.Empty<DocumentResult>();
+
+            ct.ThrowIfCancellationRequested();
+
+            using var semaphore = new SemaphoreSlim(maxConcurrency, maxConcurrency);
+            var tasks = new Task<DocumentResult>[ids.Count];
+
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var index = i;
+                var id = ids[i];
+                tasks[index] = ProcessOneAsync(id, semaphore, perRequestTimeout, ct);
+            }
+
+            return await Task.WhenAll(tasks);
+        }
+
+        static async Task<DocumentResult> ProcessOneAsync(
+           long id,
+           SemaphoreSlim semaphore,
+           TimeSpan timeout,
+           CancellationToken ct)
+        {
+            await semaphore.WaitAsync(ct);   // без таймаута — ждём жетон
+            try
+            {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(timeout);   // таймаут — на запрос
+
+                try
+                {
+                    var content = await FetchFromApiAsync(id, timeoutCts.Token);
+                    return DocumentResult.Success(id, content);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return DocumentResult.Timeout(id);   // таймаут, не отмена
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return DocumentResult.Errors(id, ex.Message);   // ошибка API
+                }
+            }
+            finally
+            {
+                semaphore.Release();   // ← ВСЕГДА
+            }
+        }
+
+        static async Task<string> FetchFromApiAsync(long id, CancellationToken ct)
+        {
+            await Task.Delay(Random.Shared.Next(50, 500), ct); // имитация задержки
+            if (id % 10 == 0) throw new HttpRequestException($"API error for {id}");
+            return $"content-{id}";
+        }
+
+
         #endregion
 
+        #region Задача 7
+
+        async Task<int> ProcessDocumentsAsync(
+            IAsyncEnumerable<Document> source,
+            int workerCount,
+            int channelCapacity,
+            Func<Document, CancellationToken, Task> processor,
+            CancellationToken ct)
+        {
+            if (source is null) throw new ArgumentNullException(nameof(source));
+            if (processor is null) throw new ArgumentNullException(nameof(processor));
+            if (workerCount <= 0) throw new ArgumentOutOfRangeException(nameof(workerCount));
+            if (channelCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(channelCapacity));
+
+            ct.ThrowIfCancellationRequested();
+
+
+            var channel = Channel.CreateBounded<Document>(new BoundedChannelOptions(channelCapacity) 
+            {
+                SingleWriter = true,
+                SingleReader = false,
+                FullMode=BoundedChannelFullMode.Wait
+            });
+
+            var successCount = 0;
+
+            var producerTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await foreach(var doc in source.WithCancellation(ct))
+                    {
+                        await channel.Writer.WriteAsync(doc,ct);
+                    }
+
+                }
+                finally
+                {
+                    channel.Writer.Complete();
+                }
+            },ct);
+
+            var consumerTask = Enumerable.Range(0, workerCount).Select(x => Task.Run(async () =>
+            {
+                await foreach (var doc in channel.Reader.ReadAllAsync(ct))
+                {
+                    try
+                    {
+                        await processor(doc, ct);
+                        Interlocked.Increment(ref successCount);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        throw;
+                    }
+                }
+            }, ct)).ToArray();
+
+            try
+            {
+                await Task.WhenAll(consumerTask);
+                await producerTask;   // пробросит ошибку source, если была
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;   // отмена — пробрасываем
+            }
+
+            return successCount;
+
+        }
+
+        #endregion
+        #endregion
 
         Console.ReadKey();
     }
 }
 
+public record Document(long Id, string Content);
+
+public record DocumentResult(long Id, string? Content, string? Error, bool IsTimeout)
+{
+    public static DocumentResult Success(long id, string content) => new(id, content, null, false);
+    public static DocumentResult Timeout(long id) => new(id, null, "Timeout", true);
+    public static DocumentResult Errors(long id, string error) => new(id, null, error, false);
+}
 
 public class Person
 {
